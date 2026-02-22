@@ -1,0 +1,224 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using System.Threading;
+
+#region ===================== SINGLETON =====================
+
+public sealed class ConfigurationManager
+{
+    private static readonly Lazy<ConfigurationManager> instance =
+        new Lazy<ConfigurationManager>(() => new ConfigurationManager());
+
+    private Dictionary<string, string> settings;
+
+    private ConfigurationManager()
+    {
+        settings = new Dictionary<string, string>();
+    }
+
+    public static ConfigurationManager GetInstance()
+    {
+        return instance.Value;
+    }
+
+    public void Set(string key, string value)
+    {
+        settings[key] = value;
+    }
+
+    public string Get(string key)
+    {
+        if (!settings.ContainsKey(key))
+            throw new Exception("Setting not found: " + key);
+
+        return settings[key];
+    }
+
+    public void LoadFromFile(string path)
+    {
+        if (!File.Exists(path))
+            throw new FileNotFoundException("Config file not found.");
+
+        foreach (var line in File.ReadAllLines(path))
+        {
+            var parts = line.Split('=');
+            if (parts.Length == 2)
+                settings[parts[0]] = parts[1];
+        }
+    }
+
+    public void SaveToFile(string path)
+    {
+        List<string> lines = new List<string>();
+        foreach (var pair in settings)
+        {
+            lines.Add($"{pair.Key}={pair.Value}");
+        }
+        File.WriteAllLines(path, lines);
+    }
+}
+
+#endregion
+
+#region ===================== BUILDER =====================
+
+public class Report
+{
+    public string Header { get; set; }
+    public string Content { get; set; }
+    public string Footer { get; set; }
+
+    public string GetResult()
+    {
+        return Header + "\n" + Content + "\n" + Footer;
+    }
+}
+
+public interface IReportBuilder
+{
+    void SetHeader(string header);
+    void SetContent(string content);
+    void SetFooter(string footer);
+    Report GetReport();
+}
+
+public class TextReportBuilder : IReportBuilder
+{
+    private Report report = new Report();
+
+    public void SetHeader(string header) => report.Header = header;
+    public void SetContent(string content) => report.Content = content;
+    public void SetFooter(string footer) => report.Footer = footer;
+
+    public Report GetReport() => report;
+}
+
+public class HtmlReportBuilder : IReportBuilder
+{
+    private Report report = new Report();
+
+    public void SetHeader(string header) =>
+        report.Header = $"<h1>{header}</h1>";
+
+    public void SetContent(string content) =>
+        report.Content = $"<p>{content}</p>";
+
+    public void SetFooter(string footer) =>
+        report.Footer = $"<footer>{footer}</footer>";
+
+    public Report GetReport() => report;
+}
+
+public class ReportDirector
+{
+    public void ConstructReport(IReportBuilder builder)
+    {
+        builder.SetHeader("Есеп тақырыбы");
+        builder.SetContent("Негізгі мазмұн");
+        builder.SetFooter("2026 жыл");
+    }
+}
+
+#endregion
+
+#region ===================== PROTOTYPE =====================
+
+public class Product : ICloneable
+{
+    public string Name { get; set; }
+    public double Price { get; set; }
+    public int Quantity { get; set; }
+
+    public object Clone()
+    {
+        return new Product
+        {
+            Name = this.Name,
+            Price = this.Price,
+            Quantity = this.Quantity
+        };
+    }
+}
+
+public class Discount : ICloneable
+{
+    public string Description { get; set; }
+    public double Percentage { get; set; }
+
+    public object Clone()
+    {
+        return new Discount
+        {
+            Description = this.Description,
+            Percentage = this.Percentage
+        };
+    }
+}
+
+public class Order : ICloneable
+{
+    public List<Product> Products { get; set; } = new List<Product>();
+    public double DeliveryCost { get; set; }
+    public List<Discount> Discounts { get; set; } = new List<Discount>();
+    public string PaymentMethod { get; set; }
+
+    public object Clone()
+    {
+        Order clone = (Order)this.MemberwiseClone();
+
+        clone.Products = new List<Product>();
+        foreach (var p in Products)
+            clone.Products.Add((Product)p.Clone());
+
+        clone.Discounts = new List<Discount>();
+        foreach (var d in Discounts)
+            clone.Discounts.Add((Discount)d.Clone());
+
+        return clone;
+    }
+}
+
+#endregion
+
+#region ===================== MAIN TEST =====================
+
+class Program
+{
+    static void Main()
+    {
+        Console.WriteLine("===== SINGLETON TEST =====");
+
+        ConfigurationManager config1 = ConfigurationManager.GetInstance();
+        ConfigurationManager config2 = ConfigurationManager.GetInstance();
+
+        config1.Set("AppName", "MyApp");
+        Console.WriteLine(config2.Get("AppName"));
+
+        Console.WriteLine("Same instance: " + (config1 == config2));
+
+        // Multithread test
+        Thread t1 = new Thread(() =>
+        {
+            var config = ConfigurationManager.GetInstance();
+            config.Set("Thread", "T1");
+        });
+
+        Thread t2 = new Thread(() =>
+        {
+            var config = ConfigurationManager.GetInstance();
+            config.Set("Thread", "T2");
+        });
+
+        t1.Start();
+        t2.Start();
+        t1.Join();
+        t2.Join();
+
+        Console.WriteLine("\n===== BUILDER TEST =====");
+
+        ReportDirector director = new ReportDirector();
+
+        IReportBuilder textBuilder = new TextReportBuilder();
+        director.ConstructReport(textBuilder);
+        Console.WriteLine
